@@ -20,21 +20,21 @@ Requires an active Crazyrouter API key. npm / stdio requires Node.js 22+.
 }
 ```
 
-Clients supporting remote HTTP can connect directly:
+Clients supporting remote HTTP (Streamable HTTP with custom headers) can connect directly. The endpoint is `https://crazyrouter.com/v1/mcp`; `https://api.crazyrouter.com/v1/mcp` and `https://cn.crazyrouter.com/v1/mcp` serve the same tools (prefer `cn.` in East Asia). `X-API-Key: sk-...` is accepted instead of the `Authorization` header.
 
 ```json
 {
   "mcpServers": {
     "crazyrouter": {
       "type": "http",
-      "url": "https://crazyrouter.com/mcp",
+      "url": "https://crazyrouter.com/v1/mcp",
       "headers": { "Authorization": "Bearer sk-YOUR_API_KEY" }
     }
   }
 }
 ```
 
-Set CRAZYROUTER_MCP_URL only to a trusted HTTPS MCP endpoint; it defaults to https://crazyrouter.com/mcp. Your key is sent to that endpoint. HTTP is accepted only for localhost development. Redirects are rejected. There is no browser login or OAuth flow.
+Set CRAZYROUTER_MCP_URL only to a trusted HTTPS MCP endpoint; it defaults to https://crazyrouter.com/v1/mcp. https://api.crazyrouter.com/v1/mcp and https://cn.crazyrouter.com/v1/mcp also work. Your key is sent to that endpoint. HTTP is accepted only for localhost development. Redirects are rejected. There is no browser login or OAuth flow.
 
 ## Shared tools
 
@@ -47,6 +47,10 @@ Set CRAZYROUTER_MCP_URL only to a trusted HTTPS MCP endpoint; it defaults to htt
 | embed_text | Short text embeddings |
 | text_to_speech | Short speech with native MCP audio output |
 | check_job, check_jobs, list_jobs, wait_job | Task results, billing status, batches, history and bounded waiting |
+| web_search | Web search: title, URL, snippet, date and site name per result (query required; count 1-50, default 8; optional need_content) |
+| web_fetch | Fetch a page's title and main text (url required; max_chars 1,000-100,000, default 20,000) |
+
+web_search and web_fetch cost $0.0008625 per successful call (USD 0.8625 per 1,000) times your group ratio; failed calls, searches with no results and rate-limited calls are free. They are logged as the models deepseek-search and deepseek-fetch; if your key restricts models, allow those names. Other paid tools are billed at the price of the underlying model.
 
 Use tools/list for authoritative parameters and model limitations. Requests use your normal key permissions, quota and billing. Tasks are visible to keys in the same account. The adapter forwards structuredContent, text, image/audio blocks and tool errors without converting them to a separate response shape. Tool discovery/authentication failures remain errors; there is no hardcoded fallback or automatic paid-request retry. Resources and prompts are not currently exposed.
 
@@ -82,7 +86,7 @@ Maintainer live smoke: set CRAZYROUTER_API_KEY and run node tests/live-smoke.mjs
 
 ## 中文说明
 
-2.0 将 npm 客户端统一为远程 MCP 的 stdio 转接层，两种连接方式共用工具、参数、权限和计费。请先部署支持普通账户的服务端，再发布 npm 2.0.0。
+2.0 将 npm 客户端统一为远程 MCP（默认 https://crazyrouter.com/v1/mcp，api. 与 cn. 域名同样可用）的 stdio 转接层，两种连接方式共用工具、参数、权限和计费。新增 web_search、web_fetch：每次成功调用 $0.0008625 × 分组倍率，失败、无结果和被限速不扣费；令牌限制模型时需允许 deepseek-search、deepseek-fetch。请先部署支持普通账户的服务端，再发布 npm 2.0.0。
 
 从 1.0.1 升级时，聊天结果变为包含 choices/usage 的结构化对象；生图变为异步任务；模型列表使用分页与模型 ID 字符串。旧的多轮文本输入仍可使用。使用单独的受限密钥，不要将真实密钥提交到代码仓库。
 

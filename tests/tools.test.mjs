@@ -8,7 +8,7 @@ const tool = { name: 'chat', description: 'Remote-owned schema', inputSchema: { 
 async function withClient(handler, run, options = {}) {
   const requests = [];
   const fetchImpl = async (url, init) => {
-    assert.equal(String(url), 'https://crazyrouter.com/mcp');
+    assert.equal(String(url), 'https://crazyrouter.com/v1/mcp');
     assert.equal(new Headers(init.headers).get('Authorization'), 'Bearer sk-test');
     assert.equal(init.redirect, 'error');
     if (init.method === 'GET') return new Response(null, { status: 405 });

@@ -13,11 +13,11 @@ const client=new Client({name:'backend-parity',version:'1'});
 try {
  await client.connect(transport);
  const remote=await direct('tools/list'),stdio=await client.listTools();
- assert.deepEqual(stdio,remote); assert.equal(stdio.tools.length,12);
+ assert.deepEqual(stdio,remote); assert.equal(stdio.tools.length,14);
  for(const params of [
   {name:'chat',arguments:{messages:[{role:'system',content:'Be brief'},{role:'user',content:'Reply OK'}],max_completion_tokens:16}},
   {name:'generate_image',arguments:{prompt:'cat',n:1}},
   {name:'chat',arguments:{prompt:'hi',messages:[]}},
  ]) { assert.deepEqual(await client.callTool(params),await direct('tools/call',params)); }
- console.log('12 tool schemas and chat, async image, invalid-input results match HTTP and real stdio');
+ console.log('14 tool schemas and chat, async image, invalid-input results match HTTP and real stdio');
 } finally {await client.close();}
