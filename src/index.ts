@@ -6,7 +6,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { pathToFileURL } from "node:url";
 
-const VERSION = "2.0.0";
+const VERSION = "2.0.1";
 export type BridgeOptions = { apiKey?: string; url?: string; fetch?: typeof fetch };
 
 function endpoint(value: string): URL {
@@ -22,7 +22,7 @@ function endpoint(value: string): URL {
 // Do not add a second catalogue or an inference fallback to this adapter.
 export function createServer(options: BridgeOptions = {}): McpServer {
   const key = (options.apiKey ?? process.env.CRAZYROUTER_API_KEY ?? "").trim();
-  const url = endpoint(options.url ?? process.env.CRAZYROUTER_MCP_URL ?? "https://crazyrouter.com/v1/mcp");
+  const url = endpoint(options.url ?? process.env.CRAZYROUTER_MCP_URL ?? "https://api.crazyrouter.com/v1/mcp");
   const fetchImpl = options.fetch ?? globalThis.fetch;
   const server = new McpServer({ name: "Crazyrouter", version: VERSION });
   let upstream: Client | undefined;

@@ -2,7 +2,7 @@
 
 Version 2.0 uses the same tools over remote HTTP and npm / stdio. The npm package is a transport adapter: the Crazyrouter server owns tool definitions, validation, routing and billing, so both connection methods stay in sync.
 
-**Release candidate:** deploy the unified server before publishing this package. The older administrator-only endpoint does not enable ordinary customer access. npm 1.0.1 continues to use its original API routes.
+Available to every Crazyrouter account: any active API key works. Each account can send up to 300 MCP requests per 60 seconds (HTTP 429 with Retry-After beyond that); paid tools also follow the key's quota, group, model limits and model rate limits. npm 1.0.1 continues to use its original API routes.
 
 ## Connect
 
@@ -13,28 +13,28 @@ Requires an active Crazyrouter API key. npm / stdio requires Node.js 22+.
   "mcpServers": {
     "crazyrouter": {
       "command": "npx",
-      "args": ["-y", "crazyrouter-mcp@2.0.0"],
+      "args": ["-y", "crazyrouter-mcp@2.0.1"],
       "env": { "CRAZYROUTER_API_KEY": "sk-YOUR_API_KEY" }
     }
   }
 }
 ```
 
-Clients supporting remote HTTP (Streamable HTTP with custom headers) can connect directly. The endpoint is `https://crazyrouter.com/v1/mcp`; `https://api.crazyrouter.com/v1/mcp` and `https://cn.crazyrouter.com/v1/mcp` serve the same tools (prefer `cn.` in East Asia). `X-API-Key: sk-...` is accepted instead of the `Authorization` header.
+Clients supporting remote HTTP (Streamable HTTP with custom headers) can connect directly. Use `https://api.crazyrouter.com/v1/mcp` (default, international); in East Asia use `https://cn.crazyrouter.com/v1/mcp`. Both serve the same tools, keys and billing. `X-API-Key: sk-...` is accepted instead of the `Authorization` header.
 
 ```json
 {
   "mcpServers": {
     "crazyrouter": {
       "type": "http",
-      "url": "https://crazyrouter.com/v1/mcp",
+      "url": "https://api.crazyrouter.com/v1/mcp",
       "headers": { "Authorization": "Bearer sk-YOUR_API_KEY" }
     }
   }
 }
 ```
 
-Set CRAZYROUTER_MCP_URL only to a trusted HTTPS MCP endpoint; it defaults to https://crazyrouter.com/v1/mcp. https://api.crazyrouter.com/v1/mcp and https://cn.crazyrouter.com/v1/mcp also work. Your key is sent to that endpoint. HTTP is accepted only for localhost development. Redirects are rejected. There is no browser login or OAuth flow.
+CRAZYROUTER_MCP_URL defaults to https://api.crazyrouter.com/v1/mcp; in East Asia set it to https://cn.crazyrouter.com/v1/mcp. Set it only to a trusted HTTPS MCP endpoint. Your key is sent to that endpoint. HTTP is accepted only for localhost development. Redirects are rejected. There is no browser login or OAuth flow.
 
 ## Shared tools
 
@@ -86,7 +86,7 @@ Maintainer live smoke: set CRAZYROUTER_API_KEY and run node tests/live-smoke.mjs
 
 ## 中文说明
 
-2.0 将 npm 客户端统一为远程 MCP（默认 https://crazyrouter.com/v1/mcp，api. 与 cn. 域名同样可用）的 stdio 转接层，两种连接方式共用工具、参数、权限和计费。新增 web_search、web_fetch：每次成功调用 $0.0008625 × 分组倍率，失败、无结果和被限速不扣费；令牌限制模型时需允许 deepseek-search、deepseek-fetch。请先部署支持普通账户的服务端，再发布 npm 2.0.0。
+2.0 将 npm 客户端统一为远程 MCP 的 stdio 转接层，两种连接方式共用工具、参数、权限和计费。MCP 对所有 Crazyrouter 账户开放，任意有效 API Key 均可使用；每个账户每 60 秒最多 300 个 MCP 请求，超出返回 HTTP 429。默认地址 https://api.crazyrouter.com/v1/mcp（国际），东亚地区可将 CRAZYROUTER_MCP_URL 设为 https://cn.crazyrouter.com/v1/mcp。新增 web_search、web_fetch：每次成功调用 $0.0008625 × 分组倍率，失败、无结果和被限速不扣费；令牌限制模型时需允许 deepseek-search、deepseek-fetch。
 
 从 1.0.1 升级时，聊天结果变为包含 choices/usage 的结构化对象；生图变为异步任务；模型列表使用分页与模型 ID 字符串。旧的多轮文本输入仍可使用。使用单独的受限密钥，不要将真实密钥提交到代码仓库。
 

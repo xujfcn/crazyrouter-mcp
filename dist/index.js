@@ -5,7 +5,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { pathToFileURL } from "node:url";
-const VERSION = "2.0.0";
+const VERSION = "2.0.1";
 function endpoint(value) {
     const url = new URL(value);
     const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
@@ -18,7 +18,7 @@ function endpoint(value) {
 // Do not add a second catalogue or an inference fallback to this adapter.
 export function createServer(options = {}) {
     const key = (options.apiKey ?? process.env.CRAZYROUTER_API_KEY ?? "").trim();
-    const url = endpoint(options.url ?? process.env.CRAZYROUTER_MCP_URL ?? "https://crazyrouter.com/v1/mcp");
+    const url = endpoint(options.url ?? process.env.CRAZYROUTER_MCP_URL ?? "https://api.crazyrouter.com/v1/mcp");
     const fetchImpl = options.fetch ?? globalThis.fetch;
     const server = new McpServer({ name: "Crazyrouter", version: VERSION });
     let upstream;
