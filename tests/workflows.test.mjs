@@ -34,3 +34,25 @@ test('failed tool stops workflow and records completed steps without retry', asy
     assert.equal(count, 2); assert.doesNotMatch(await readFile(join(dir, 'failure.json'), 'utf8'), /secret/);
   } finally { await rm(dir, { recursive: true }); }
 });
+
+test('unified workflow follows pagination and waits for its recorded async task', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'mcp-async-workflow-')); const calls=[];
+  const bytes=Buffer.from((await demoClient().callTool({name:'generate_image'})).content[0].data,'base64');
+  const client={async callTool({name,arguments:args}){
+    calls.push({name,args}); let data;
+    if(name==='list_models')data=args.offset===0?{models:['gpt-4o-mini'],total:2,next_offset:1}:{models:['gpt-image-2'],total:2,next_offset:2};
+    if(name==='chat')data={choices:[{message:{content:'Unified reply'}}]};
+    if(name==='generate_image')data={task_id:'job-1',status:'queued'};
+    if(name==='wait_job'){
+      assert.equal(JSON.parse(await readFile(join(dir,'task.json'),'utf8')).task_id,'job-1');
+      data={terminal:true,status:'SUCCESS',result_url:'https://images.example/image',billing_state:'settled',charged_usd:0.01};
+    }
+    return {content:[{type:'text',text:JSON.stringify(data)}],structuredContent:data};
+  }};
+  try {
+    const report=await workflow(client,{mode:'campaign',brief:'notebook',directory:dir,fetchImpl:async(u,opts)=>{assert.equal(opts.headers,undefined);return new Response(bytes)}});
+    assert.equal(await readFile(join(dir,'copy.md'),'utf8'),'Unified reply\n');
+    assert.equal(report.billing.charged_usd,0.01);
+    assert.deepEqual(calls.map(c=>c.name),['list_models','list_models','chat','generate_image','wait_job']);
+  } finally {await rm(dir,{recursive:true});}
+});

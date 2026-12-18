@@ -1,7 +1,7 @@
 {
   "name": "crazyrouter-mcp",
-  "version": "1.0.1",
-  "description": "MCP tools for Crazyrouter chat, synchronous images and live model discovery",
+  "version": "2.0.0",
+  "description": "Crazyrouter MCP stdio adapter for the shared remote tools, billing and async tasks",
   "main": "dist/index.js",
   "type": "module",
   "bin": {
@@ -38,8 +38,7 @@
     "url": "https://github.com/xujfcn/crazyrouter-mcp/issues"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.27.0",
-    "zod": "^3.25.0"
+    "@modelcontextprotocol/sdk": "^1.27.0"
   },
   "devDependencies": {
     "typescript": "^5.7.0",

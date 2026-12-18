@@ -6,6 +6,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export function textOf(result) {
   if (result.isError) throw new Error('MCP tool failed. Run the diagnostic guide; raw tool errors are omitted to avoid leaking credentials.');
+  const payload = result.structuredContent;
+  if (payload?.choices?.[0]?.message?.content) return payload.choices[0].message.content;
   return result.content.filter(c => c.type === 'text').map(c => c.text).join('\n');
 }
 function imageExtension(bytes) {
@@ -48,16 +50,44 @@ export async function workflow(client, { mode, brief, directory, chatModel = 'gp
     steps.push({ tool: name, elapsed_ms: Date.now() - start, ok: true }); return result;
   }
   try {
-    const discovery = JSON.parse(textOf(await call('list_models', {})));
-    if (!discovery.models?.some(x => x.id === imageModel && x.endpoints?.includes('image-generation'))) throw new Error('Selected image model is not visible with the Images endpoint. Choose another exact ID.');
+    const modelIds = new Set();
+    let offset = 0;
+    do {
+      const result = await call('list_models', {offset, limit:100});
+      const discovery = result.structuredContent ?? JSON.parse(textOf(result));
+      for (const item of discovery.models ?? []) modelIds.add(typeof item === 'string' ? item : item.id);
+      if (discovery.next_offset === undefined || discovery.next_offset >= discovery.total) break;
+      if (discovery.next_offset <= offset) throw new Error('Model pagination did not advance.');
+      offset = discovery.next_offset;
+    } while (true);
+    if (!modelIds.has(imageModel)) throw new Error('Selected image model is not visible to this key.');
     if (mode === 'campaign') {
-      if (!discovery.models.some(x => x.id === chatModel && x.endpoints?.includes('openai') && x.category === 'chat')) throw new Error('Selected chat model is not visible for Chat Completions.');
+      if (!modelIds.has(chatModel)) throw new Error('Selected chat model is not visible to this key.');
       const copy = textOf(await call('chat', { model: chatModel, messages: [{ role: 'user', content: `Write a headline and three short feature bullets using only these product facts. Do not invent prices, discounts or certifications.\n${brief}` }], max_tokens: 256 }));
       await writeFile(join(directory, 'copy.md'), copy + '\n', { flag: 'wx' });
     }
-    const image = await call('generate_image', { model: imageModel, prompt: `Create a simple product illustration, no text, no logos. Product facts: ${brief}`, n: 1 });
+    let image = await call('generate_image', { model: imageModel, prompt: `Create a simple product illustration, no text, no logos. Product facts: ${brief}`, n: 1 });
+    let billing;
+    const submitted = image.structuredContent;
+    const taskId = submitted?.task_id ?? submitted?.id ?? submitted?.data?.task_id ?? submitted?.data?.id;
+    if (taskId) {
+      await writeFile(join(directory, 'task.json'), JSON.stringify({task_id:taskId}, null, 2), {flag:'wx'});
+      let job;
+      for (let attempt=0; attempt<30; attempt++) {
+        const status = await call('wait_job', {task_id:taskId, timeout_seconds:10});
+        job = status.structuredContent ?? JSON.parse(textOf(status));
+        if (job.terminal) break;
+        if (attempt < 29) await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+      if (!job?.terminal) throw new Error('Image is still pending; resume with task.json instead of generating again.');
+      if (job.status !== 'SUCCESS') throw new Error('Image task failed; inspect task.json and billing before retrying.');
+      billing = {billing_state:job.billing_state, charged_usd:job.charged_usd, refunded_usd:job.refunded_usd};
+      const url = job.result_url || job.result?.data?.[0]?.url;
+      if (!url) throw new Error('Completed task did not return an image URL.');
+      image = {content:[{type:'text',text:url}]};
+    }
     const artifact = await saveImage(image, directory, { fetchImpl });
-    const report = { run_kind: runKind, mode, chat_model: mode === 'campaign' ? chatModel : null, image_model: imageModel, steps, artifact, billing: 'Not measured: MCP 1.0.1 tools omit usage and actual charges. Check your account ledger; elapsed time is not a cost.' };
+    const report = { run_kind: runKind, mode, chat_model: mode === 'campaign' ? chatModel : null, image_model: imageModel, steps, artifact, billing: billing ?? 'Not measured in this run; check your account ledger.' };
     await writeFile(join(directory, 'report.json'), JSON.stringify(report, null, 2), { flag: 'wx' }); return report;
   } catch (error) {
     await writeFile(join(directory, 'failure.json'), JSON.stringify({ mode, completed_steps: steps, message: 'Workflow stopped. Earlier successful calls may be billed; inspect existing artifacts before retrying.' }, null, 2), { flag: 'wx' });

@@ -1,121 +1,90 @@
-# Crazyrouter MCP: chat, image generation and model discovery
+# Crazyrouter MCP
 
-## Practical guides / 实操入口
+Version 2.0 uses the same tools over remote HTTP and npm / stdio. The npm package is a transport adapter: the Crazyrouter server owns tool definitions, validation, routing and billing, so both connection methods stay in sync.
 
-- [产品文案＋配图、模型发现＋保存图片 / Runnable workflows](examples/README.md)
-- [版本与验证边界 / Validation](evidence/validation.json)
+**Release candidate:** deploy the unified server before publishing this package. The older administrator-only endpoint does not enable ordinary customer access. npm 1.0.1 continues to use its original API routes.
 
+## Connect
 
-Updated 2026-10-12. This MCP server connects supported clients to Crazyrouter using your API key. The repository implements three tools; the gateway's complete catalogue is broader than these tools.
-
-## Tools
-
-| Tool | API | Scope |
-|---|---|---|
-| `chat` | `POST /v1/chat/completions` | Text messages for models listed for Chat Completions; default `gpt-4o-mini` |
-| `list_models` | `GET /v1/models` plus public endpoint metadata | Live models available to your key; optional category filter |
-| `generate_image` | `POST /v1/images/generations` | One synchronous image; default `gpt-image-2`; model-specific sizes |
-
-Model discovery does not imply that this MCP implements each model's protocol. Video, music, transcription, TTS and Midjourney tasks require their own APIs. The old `generate_video` implementation sent video models to a chat endpoint and has been removed. Use the [API documentation](https://docs.crazyrouter.com?utm_source=github&utm_campaign=crazyrouter-mcp&utm_content=readme_01__en&utm_medium=github_readme) for those task APIs.
-
-The server no longer silently replaces failed discovery with a hardcoded model list. Authentication and discovery errors are returned to the client. Categories use public endpoint metadata and name-based audio detection; unknown types appear under `other`.
-
-## Install from npm
-
-Requires Node.js 22 or later.
-
-Configure your MCP client with `npx -y crazyrouter-mcp@1.0.1` and set `CRAZYROUTER_API_KEY` as shown below. The client starts the server automatically.
-
-To build from source instead:
-
-```bash
-git clone https://github.com/xujfcn/crazyrouter-mcp.git
-cd crazyrouter-mcp
-npm ci
-npm run build
-```
-
-## Claude Desktop or Cursor
-
-Create a key in the [Crazyrouter console](https://crazyrouter.com/console/token?utm_source=github&utm_campaign=crazyrouter-mcp&utm_content=readme_02__en&utm_medium=github_readme). Add the following to the client's MCP configuration, replacing the key locally:
+Requires an active Crazyrouter API key. npm / stdio requires Node.js 22+.
 
 ```json
 {
   "mcpServers": {
     "crazyrouter": {
       "command": "npx",
-      "args": ["-y", "crazyrouter-mcp@1.0.1"],
-      "env": { "CRAZYROUTER_API_KEY": "YOUR_CRAZYROUTER_API_KEY" }
+      "args": ["-y", "crazyrouter-mcp@2.0.0"],
+      "env": { "CRAZYROUTER_API_KEY": "sk-YOUR_API_KEY" }
     }
   }
 }
 ```
 
-Claude Desktop uses its `claude_desktop_config.json`; Cursor supports `.cursor/mcp.json`. Restart the client after editing. Do not commit a configuration containing a real key.
-
-## VS Code
-
-Use `.vscode/mcp.json` and the VS Code MCP schema:
+Clients supporting remote HTTP can connect directly:
 
 ```json
 {
-  "servers": {
+  "mcpServers": {
     "crazyrouter": {
-      "type": "stdio",
-      "command": "npx",
-      "args": ["-y", "crazyrouter-mcp@1.0.1"],
-      "env": { "CRAZYROUTER_API_KEY": "${input:crazyrouter-api-key}" }
+      "type": "http",
+      "url": "https://crazyrouter.com/mcp",
+      "headers": { "Authorization": "Bearer sk-YOUR_API_KEY" }
     }
-  },
-  "inputs": [
-    { "type": "promptString", "id": "crazyrouter-api-key", "description": "Crazyrouter API key", "password": true }
-  ]
+  }
 }
 ```
 
-## Example tool arguments
+Set CRAZYROUTER_MCP_URL only to a trusted HTTPS MCP endpoint; it defaults to https://crazyrouter.com/mcp. Your key is sent to that endpoint. HTTP is accepted only for localhost development. Redirects are rejected. There is no browser login or OAuth flow.
 
-```json
-{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Reply OK"}],"max_tokens":16}
-```
+## Shared tools
 
-Use only one of `max_tokens` and `max_completion_tokens`, according to the model's documented schema. Do not send optional temperature values to models that do not support them.
+| Tools | Capability |
+|---|---|
+| list_models, get_model_pricing | Discover accessible models and published billing information |
+| get_balance | Account and API-key balances in USD |
+| chat | Prompt or text message history; optional image URLs with prompt |
+| generate_image, generate_video | Submit asynchronous generation tasks |
+| embed_text | Short text embeddings |
+| text_to_speech | Short speech with native MCP audio output |
+| check_job, check_jobs, list_jobs, wait_job | Task results, billing status, batches, history and bounded waiting |
 
-```json
-{"category":"image"}
-```
+Use tools/list for authoritative parameters and model limitations. Requests use your normal key permissions, quota and billing. Tasks are visible to keys in the same account. The adapter forwards structuredContent, text, image/audio blocks and tool errors without converting them to a separate response shape. Tool discovery/authentication failures remain errors; there is no hardcoded fallback or automatic paid-request retry. Resources and prompts are not currently exposed.
 
-```json
-{"model":"gpt-image-2","prompt":"A simple blue circle on a white background","n":1}
-```
+## Migration from 1.0.1
 
-Image output may be a URL or base64 image. The tool returns both formats through MCP and does not report success for an empty result. Size constraints vary by model. Image requests incur the model's normal charges.
+This is a major version because output and asynchronous behavior change:
 
-## Prices and troubleshooting
+- chat accepts the previous messages, temperature and either max_tokens or max_completion_tokens. The default model is gpt-4o-mini. The server caps output at 4096 tokens (default 1024), and messages at 100 entries / 8000 UTF-8 bytes each. Alternatively use prompt and optional image_urls; do not mix the two input forms.
+- Read chat text from result.structuredContent.choices[0].message.content and usage from result.structuredContent.usage. Text content now contains the JSON response instead of just the answer.
+- generate_image keeps prompt, size, n=1 and the gpt-image-2 default, but returns an async task. Save its ID, then call check_job or wait_job for completion and billing. Do not resubmit a pending generation.
+- list_models accepts category plus query/offset/limit and returns model ID strings, total and next_offset. The default page size is 50 and maximum is 100; iterate pages when needed. A catalog entry does not guarantee that every model modality is supported by this MCP.
+- Existing 1.0.1 users can keep that pinned version during migration.
 
-- [Current models](https://crazyrouter.com/en/models?utm_source=github&utm_campaign=crazyrouter-mcp&utm_content=readme_03__en&utm_medium=github_readme) and [prices](https://crazyrouter.com/en/pricing?utm_source=github&utm_campaign=crazyrouter-mcp&utm_content=readme_04__en&utm_medium=github_readme) are the source of truth; there is no fixed model count or universal discount.
-- HTTP 400: inspect the exact model ID, endpoint, size and other fields. Start with the minimal example.
-- HTTP 401/403: check your key and permissions. HTTP 429: inspect quota and rate limits.
-- Models requiring a native task API are rejected by the chat/image tools before inference.
-- The fixed API base is `https://crazyrouter.com/v1`; marketing parameters are never added to API requests.
+See [examples](examples/README.md) for an updated text-and-image workflow, including saving the task ID before waiting.
 
 ## Development
 
-```bash
+```sh
 npm ci
 npm run build
 npm test
+node examples/workflows.mjs campaign
+node examples/workflows.mjs image
 ```
 
-Tests use mocked HTTP responses through an MCP client/server connection. On 2026-10-12, live checks through the updated MCP passed for model discovery, a minimal `gpt-4o-mini` chat request and one `gpt-image-2` image request. This does not establish that every model or media operation has been tested. Maintainers can run `node tests/live-smoke.mjs`; add `--image` to include one billable image request.
+Tests exercise real MCP clients/transports, shared schemas, metadata/audio preservation, credential redaction, no-retry errors, pagination and async workflows. The Go backend can run the actual stdio executable against its HTTP handler with MCP_STDIO_REPO pointing to this built checkout:
+
+```sh
+go test ./router -run TestMCP -count=1
+```
+
+Maintainer live smoke: set CRAZYROUTER_API_KEY and run node tests/live-smoke.mjs (one short billable chat); --image additionally submits a billable image task. Test individual models before claiming their availability.
 
 ## 中文说明
 
-本仓库支持文本聊天、同步图片生成、实时模型发现三个工具。模型目录会返回视频、音乐等类别，但不代表这些能力已在 MCP 中实现。旧版视频工具错误地调用聊天接口，已移除；请按 [API 文档](https://docs.crazyrouter.com?utm_source=github&utm_campaign=crazyrouter-mcp&utm_content=readme_05__en&utm_medium=github_readme)使用原生任务接口。
+2.0 将 npm 客户端统一为远程 MCP 的 stdio 转接层，两种连接方式共用工具、参数、权限和计费。请先部署支持普通账户的服务端，再发布 npm 2.0.0。
 
-使用 Node.js 22+，按上面的配置通过 `npx -y crazyrouter-mcp@1.0.1` 启动。也可以克隆仓库后运行 `npm ci` 和 `npm run build`，再将本地 `dist/index.js` 配置到 MCP 客户端。密钥通过 `CRAZYROUTER_API_KEY` 传入。不要将模型目录中的显示名称当作精确 API ID，也不要将推广参数添加到接口地址。
-
-[创建密钥](https://crazyrouter.com/console/token?utm_source=github&utm_campaign=crazyrouter-mcp&utm_content=readme_06__en&utm_medium=github_readme) · [当前模型与价格](https://crazyrouter.com/zh/pricing?utm_source=github&utm_campaign=crazyrouter-mcp&utm_content=readme_07__en&utm_medium=github_readme)
+从 1.0.1 升级时，聊天结果变为包含 choices/usage 的结构化对象；生图变为异步任务；模型列表使用分页与模型 ID 字符串。旧的多轮文本输入仍可使用。使用单独的受限密钥，不要将真实密钥提交到代码仓库。
 
 ## License
 
